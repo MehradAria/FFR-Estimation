@@ -1,0 +1,63 @@
+# Paper-aligned defaults for Arefinia et al., Scientific Reports 14:1818 (2024).
+# doi:10.1038/s41598-024-52360-5
+#
+# Note: The original study trained on Google Cloud TPU v3-8 with
+# batch_size = 128 * num_replicas. For single-GPU/CPU machines, 32 is a
+# safer default and can be scaled up according to available memory.
+
+data:
+  train_dir: "data/Train"
+  test_dir: "data/Test"
+  metadata_csv: null
+  classes:
+    - "FFRH"   # Index 0: FFR > 80 (FFR > 0.80, non-ischemic / negative)
+    - "FFRL"   # Index 1: FFR <= 80 (FFR <= 0.80, ischemic / positive)
+  positive_class: "FFRL"
+  image_size: [380, 380]
+  batch_size: 32
+  val_split: 0.2
+  equalize_histogram: true
+  preprocessing: "unit_scale"   # "unit_scale" (paper notebook) or "backbone" (preprocess_input)
+  cache: true
+  shuffle_buffer: 1000
+  group_column: "patient_id"
+  augmentation:
+    enabled: true
+    rotation_factor: 0.3        # +/- 30% of 2*pi (matches original Keras RandomRotation(0.3))
+    translation_height: 0.15
+    translation_width: 0.15
+    zoom_factor: 0.15
+    contrast_factor: 0.15
+
+model:
+  backbone: "DenseNet169"
+  weights: "imagenet"
+  dense_units: [512, 256]
+  dropout_rate: 0.2
+  l1_reg: 1.0e-5
+  l2_reg: 1.0e-4
+  label_smoothing: 0.2
+  unfreeze_from_stage: 2        # Freezes stem + first stage; properly unfreezes later blocks
+  freeze_backbone_bn: true
+  freeze_head_bn: false
+
+training:
+  seed: 42
+  deterministic: false
+  mixed_precision: "none"       # "none", "mixed_float16" (GPU), or "mixed_bfloat16" (TPU/Ampere+)
+  xla_jit: false
+  phase1_epochs: 120
+  phase1_lr: 1.0e-3             # Effective starting LR used by CosineAnnealingScheduler
+  phase1_min_lr: 1.0e-5
+  phase1_early_stopping: 10
+  phase2_epochs: 600
+  phase2_lr: 1.0e-4
+  phase2_min_lr: 1.0e-6
+  phase2_early_stopping: 100
+  reduce_lr_factor: 0.8
+  reduce_lr_patience: 10
+  reduce_lr_min_delta: 1.0e-4
+  use_class_weight: true
+  cosine_restarts: false
+  n_folds: 5
+  output_dir: "outputs"
