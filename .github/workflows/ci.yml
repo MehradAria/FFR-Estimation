@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "refactor/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  quality-and-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install CPU dependencies and package
+        run: |
+          python -m pip install --upgrade pip
+          pip install "tensorflow-cpu>=2.16,<3.0"
+          pip install \
+            "numpy>=1.26" \
+            "pandas>=2.1" \
+            "scikit-learn>=1.4" \
+            "scipy>=1.11" \
+            "matplotlib>=3.8" \
+            "seaborn>=0.13" \
+            "PyYAML>=6.0" \
+            "Pillow>=10.0" \
+            "pytest>=8.0" \
+            "pytest-cov>=5.0" \
+            "ruff>=0.6" \
+            "mypy>=1.11" \
+            "types-PyYAML>=6.0"
+          pip install --no-deps -e .
+
+      - name: Lint and format check (ruff)
+        run: |
+          ruff check src tests
+          ruff format --check src tests
+
+      - name: Type check (mypy)
+        run: mypy src/ffr_estimation
+
+      - name: Run unit and integration tests
+        run: pytest -v --cov=ffr_estimation --cov-report=term-missing
+
+      - name: End-to-end synthetic demo smoke test
+        run: |
+          ffr-estimation demo \
+            --output-dir /tmp/ffr_ci_demo \
+            --image-size 64 \
+            --batch-size 4 \
+            --n-patients 12 \
+            --images-per-patient 2 \
+            --epochs-p1 1 \
+            --epochs-p2 1 \
+            --backbone MobileNetV3Large \
+            --no-pretrained
